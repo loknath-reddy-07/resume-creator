@@ -17,4 +17,4 @@ Hosting services' free-tier policies may change; source can always be served loc
 
 ## Download validation
 
-Required: name, target role, email, phone, location, summary, skills and education. Experienced candidates must also enter professional experience. Optional sections may be left blank, but if filled must meet the displayed field-specific character limits. Email syntax and phone digit count are checked. All four download controls (including blank templates and editable draft exports) remain disabled until the resume is valid. The local-only draft save is available while editing. Imported text is not silently truncated.
+Required: name, target role, email, phone, summary, skills and education. Experienced candidates must also enter professional experience. Location is optional. Optional sections may be left blank, but if filled must meet the displayed field-specific character limits. Email syntax and phone digit count are checked. All four download controls (including blank templates and editable draft exports) remain disabled until the resume is valid. The local-only draft save is available while editing. Imported text is not silently truncated.

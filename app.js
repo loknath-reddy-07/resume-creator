@@ -28,7 +28,7 @@ const fieldRules={
  name:{required:true,min:2,max:80},role:{required:true,min:2,max:100},
  email:{required:true,min:5,max:254,format:v=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),message:'Enter a valid email address.'},
  phone:{required:true,min:7,max:30,format:v=>/^\+?[0-9 ().-]+$/.test(v)&&v.replace(/\D/g,'').length>=7&&v.replace(/\D/g,'').length<=15,message:'Enter a phone number with 7–15 digits (country code allowed).'},
- location:{required:true,min:2,max:120},linkedin:{min:5,max:250},portfolio:{min:5,max:500},
+ location:{min:2,max:120},linkedin:{min:5,max:250},portfolio:{min:5,max:500},
  summary:{required:true,min:60,max:700},skills:{required:true,min:10,max:1200},languages:{min:2,max:500},
  experience:{required:lv=>lv==='experienced',min:40,max:8000},internships:{min:10,max:4000},
  education:{required:true,min:10,max:3000},certifications:{min:3,max:2500},projects:{min:10,max:5000},
