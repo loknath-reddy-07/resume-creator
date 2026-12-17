@@ -14,3 +14,7 @@ A free static browser-based resume editor for any role. No accounts, server, AI 
 Download this repository, unzip, and from its directory run `python3 -m http.server 8000`. Open http://localhost:8000. Alternatively deploy the root as a static Cloudflare Pages or GitHub Pages site. No build command needed. The local version works without internet after downloading the source, provided a browser and local HTTP server are available.
 
 Hosting services' free-tier policies may change; source can always be served locally. PDF imports cannot reliably preserve layout or read image-only scans. Verify imported information. Do not invent accomplishments or add unsupported skills.
+
+## Download validation
+
+Required: name, target role, email, phone, location, summary, skills and education. Experienced candidates must also enter professional experience. Optional sections may be left blank, but if filled must meet the displayed field-specific character limits. Email syntax and phone digit count are checked. All four download controls (including blank templates and editable draft exports) remain disabled until the resume is valid. The local-only draft save is available while editing. Imported text is not silently truncated.

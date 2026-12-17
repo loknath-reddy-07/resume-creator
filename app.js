@@ -24,15 +24,95 @@ const titles={summary:'Professional Summary',skills:'Skills',experience:'Profess
 let model=blank(), level='fresher', template='graduate', section=0, mode='update', sourceText='';
 const current=()=>templates.find(t=>t.id===template)||templates[0];
 function order(t=current()){let common=['summary'];let list=t.id==='starter'?['skills','education','projects','internships','experience']:t.group==='fresher'?['education','skills','projects','internships','experience']:['skills','experience','projects','education','internships'];return [...common,...list,'certifications','awards','volunteer','languages','additional'];}
-function renderSection(){ $('sectionNav').innerHTML=sections.map((s,i)=>'<button type="button" class="'+(i===section?'active':'')+'" data-section="'+i+'">'+esc(s.name)+'</button>').join(''); $('fields').innerHTML='<div class="fieldgrid">'+sections[section].fields.map(([k,l,p,wide,rows])=>'<label class="'+(wide?'wide':'')+'">'+esc(l)+(rows?'<textarea data-key="'+k+'" rows="'+rows+'" placeholder="'+esc(p)+'">'+esc(model[k])+'</textarea>':'<input data-key="'+k+'" value="'+esc(model[k])+'" placeholder="'+esc(p)+'" '+(k==='email'?'type="email"':k==='phone'?'type="tel"':'type="text"')+'>')+'</label>').join('')+'</div>'; $('step').textContent=(section+1)+' of '+sections.length; $('prev').disabled=section===0; $('next').textContent=section===sections.length-1?'Review resume ↓':'Next section →';}
+const fieldRules={
+ name:{required:true,min:2,max:80},role:{required:true,min:2,max:100},
+ email:{required:true,min:5,max:254,format:v=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),message:'Enter a valid email address.'},
+ phone:{required:true,min:7,max:30,format:v=>/^\+?[0-9 ().-]+$/.test(v)&&v.replace(/\D/g,'').length>=7&&v.replace(/\D/g,'').length<=15,message:'Enter a phone number with 7–15 digits (country code allowed).'},
+ location:{required:true,min:2,max:120},linkedin:{min:5,max:250},portfolio:{min:5,max:500},
+ summary:{required:true,min:60,max:700},skills:{required:true,min:10,max:1200},languages:{min:2,max:500},
+ experience:{required:lv=>lv==='experienced',min:40,max:8000},internships:{min:10,max:4000},
+ education:{required:true,min:10,max:3000},certifications:{min:3,max:2500},projects:{min:10,max:5000},
+ awards:{min:3,max:2500},volunteer:{min:10,max:3000},additional:{min:3,max:5000}
+};
+const fieldLabels=Object.fromEntries(sections.flatMap(s=>s.fields.map(f=>[f[0],f[1]])));
+const requiredField=(k,lv=level)=>typeof fieldRules[k].required==='function'?fieldRules[k].required(lv):!!fieldRules[k].required;
+const lengthOf=v=>Array.from(clean(v)).length;
+function validateField(k,values=model,lv=level){
+ const r=fieldRules[k],v=clean(values[k]),n=lengthOf(v);
+ if(!v)return requiredField(k,lv)?'Required — enter '+fieldLabels[k].toLowerCase()+'.':'';
+ if(n<r.min)return 'Enter at least '+r.min+' characters ('+(r.min-n)+' more).';
+ if(n>r.max)return 'Remove '+(n-r.max)+' characters (maximum '+r.max+').';
+ if(r.format&&!r.format(v))return r.message;
+ return '';
+}
+function validationErrors(values=model,lv=level){return keys.map(k=>({key:k,error:validateField(k,values,lv)})).filter(x=>x.error);}
+function renderSectionNav(){
+ $('sectionNav').innerHTML=sections.map((s,i)=>{
+  let remaining=s.fields.filter(([k])=>validateField(k)).length;
+  let hasRequired=s.fields.some(([k])=>requiredField(k));
+  return '<button type="button" class="'+(i===section?'active':'')+'" data-section="'+i+'">'+esc(s.name)+(remaining?' <span class="tab-count" aria-label="'+remaining+' fields to review">'+remaining+'</span>':hasRequired?' <span class="tab-done" aria-label="Complete">✓</span>':'')+'</button>';
+ }).join('');
+}
+function renderSection(){
+ renderSectionNav();
+ $('fields').innerHTML='<div class="fieldgrid">'+sections[section].fields.map(([k,l,p,wide,rows])=>{
+  let r=fieldRules[k],req=requiredField(k);
+  let attrs=' id="field-'+k+'" data-key="'+k+'" aria-describedby="hint-'+k+' error-'+k+'" '+(req?'required aria-required="true" ':'');
+  return '<div class="field-wrap '+(wide?'wide':'')+'"><label for="field-'+k+'">'+esc(l)+(req?' <span class="required-mark" aria-label="required">*</span>':' <span class="optional">optional</span>')+'</label>'+
+  (rows?'<textarea'+attrs+' rows="'+rows+'" placeholder="'+esc(p)+'">'+esc(model[k])+'</textarea>':'<input'+attrs+' value="'+esc(model[k])+'" placeholder="'+esc(p)+'" type="'+(k==='email'?'email':k==='phone'?'tel':'text')+'">')+
+  '<div class="field-meta" id="hint-'+k+'"><span>'+r.min+'–'+r.max+' characters'+(k==='phone'?' · 7–15 digits':'')+'</span><span id="count-'+k+'" class="char-count"></span></div><div id="error-'+k+'" class="field-error" aria-live="polite"></div></div>';
+ }).join('')+'</div>';
+ $('step').textContent=(section+1)+' of '+sections.length;
+ $('prev').disabled=section===0; $('next').textContent=section===sections.length-1?'Review resume ↓':'Next section →';
+ updateFieldUI();
+}
+function updateFieldUI(){
+ sections[section].fields.forEach(([k])=>{
+  let input=$('field-'+k),count=$('count-'+k),error=$('error-'+k);
+  if(!input||!count||!error)return;
+  let e=validateField(k),n=lengthOf(model[k]),r=fieldRules[k];
+  count.textContent=n+' / '+r.max;
+  count.classList.toggle('over',n>r.max);
+  input.setAttribute('aria-invalid',String(!!e));
+  error.textContent=e||'';
+  error.hidden=!e;
+ });
+ // Update tab badges in place, so editing never moves the caret.
+ document.querySelectorAll('#sectionNav [data-section]').forEach(b=>{
+  let i=Number(b.dataset.section),s=sections[i],remaining=s.fields.filter(([k])=>validateField(k)).length;
+  let badge=b.querySelector('.tab-count,.tab-done'); if(badge)badge.remove(); b.textContent=s.name;
+  if(remaining||s.fields.some(([k])=>requiredField(k))){
+   let span=document.createElement('span');span.className=remaining?'tab-count':'tab-done';
+   span.textContent=remaining?remaining:'✓';span.setAttribute('aria-label',remaining?remaining+' fields to review':'Complete');b.append(' ',span);
+  }
+ });
+}
+function updateDownloadState(){
+ let errors=validationErrors(),ready=errors.length===0;
+ ['pdf','docx','json','blank'].forEach(id=>{$(id).disabled=!ready;$(id).title=ready?'':'Complete the required fields and correct length or format errors to unlock downloads.';});
+ document.body.classList.toggle('resume-ready',ready);
+ $('downloadStatus').classList.toggle('ready',ready);
+ $('downloadStatus').textContent=ready?'✓ Resume complete. All downloads unlocked.':'Downloads locked · '+errors.length+' field'+(errors.length===1?'':'s')+' to review.';
+ $('fixFirst').hidden=ready;
+ return ready;
+}
+function focusField(k){section=sections.findIndex(s=>s.fields.some(f=>f[0]===k));renderSection();let input=$('field-'+k);if(input){input.focus();input.scrollIntoView({block:'center',behavior:'smooth'});}}
+function guardDownload(){if(updateDownloadState())return true;let errors=validationErrors();if(errors.length)focusField(errors[0].key);return false;}
 function renderTemplates(){const selected=templates.filter(t=>t.group===level);$('templates').innerHTML=selected.map(t=>'<button class="template '+(t.id===template?'active':'')+'" data-template="'+t.id+'" aria-pressed="'+(t.id===template)+'" style="--accent:'+t.accent+'"><div class="mini"><b></b><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><strong>'+t.name+'</strong><small>'+t.desc+'</small></button>').join('');}
 function block(s){return clean(s).split(/\n/).filter(x=>x.trim()).map(x=>/^\s*[-•*]\s+/.test(x)?'<p>• '+esc(x.replace(/^\s*[-•*]\s+/,''))+'</p>':'<p>'+esc(x)+'</p>').join('');}
 function renderPreview(){let t=current(),contact=['email','phone','location','linkedin','portfolio'].map(k=>clean(model[k])).filter(Boolean).join(' · ');$('templateName').textContent=t.name+' · '+(level==='fresher'?'Fresher / student':'Experienced');let p=$('resume');p.dataset.template=t.id;p.style.setProperty('--accent',t.accent);p.innerHTML='<h1 class="'+(model.name?'':'placeholder')+'">'+esc(model.name||'Your name')+'</h1>'+(model.role?'<div class="role">'+esc(model.role)+'</div>':'')+(contact?'<div class="contact">'+esc(contact)+'</div>':'')+order().filter(k=>clean(model[k])).map(k=>'<section><h3>'+esc(k==='summary'&&level==='fresher'?'Career Objective / Summary':titles[k])+'</h3>'+block(model[k])+'</section>').join('');if(!Object.values(model).some(clean))p.innerHTML+='<p class="placeholder" style="margin-top:28px">Add your details to preview the resume.</p>';}
 const stop=new Set('the and for with are from you your our have will this that job role work years experience skills ability good strong required preferred qualifications responsibilities including looking team must has can not all at of in to on as is be or a an by it we using use'.split(' '));
 function tokens(s){return [...new Set(String(s).toLowerCase().match(/[a-z][a-z0-9+#.-]{1,}/g)?.map(w=>w.replace(/[.-]+$/,''))||[])].filter(w=>!stop.has(w)&&w.length>1);}
-function review(){let checks=[[!!clean(model.name),'Full name'],[/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean(model.email)),'Valid email'],[!!clean(model.phone),'Contact phone'],[!!clean(model.role),'Target job title'],[clean(model.summary).length>=40,'Summary (at least 40 characters)'],[clean(model.skills).length>=12,'Relevant skills'],[!!clean(model.education),'Education'],[!!clean(model.experience||model.internships||model.projects),'Experience, internship or project']];let n=checks.filter(x=>x[0]).length;let pct=Math.round(n/checks.length*100);$('score').textContent=pct+'%';$('meter').style.width=pct+'%';$('checks').innerHTML=checks.map(([ok,label])=>'<li><span class="'+(ok?'check':'todo')+'">'+(ok?'✓':'○')+'</span>'+esc(label)+(ok?'':' — add or review')+'</li>').join('');let job=clean($('job').value);if(!job){$('keywordResult').textContent='Paste a job description to see matched and missing keywords.';return;}let jt=tokens(job), rt=new Set(tokens(Object.values(model).join(' '))), matches=jt.filter(x=>rt.has(x)),missing=jt.filter(x=>!rt.has(x));$('keywordResult').innerHTML='<b>'+matches.length+' of '+jt.length+' unique job terms found</b><p>Matched: '+esc(matches.slice(0,30).join(', ')||'None')+'</p><p>Review missing terms (only add if truthful): '+esc(missing.slice(0,30).join(', ')||'None')+'</p><small>Simple word overlap, not an AI screening score.</small>';}
+function review(){
+ let active=keys.filter(k=>requiredField(k)||clean(model[k]));
+ let errors=validationErrors(), valid=active.length-errors.length;
+ let pct=Math.round(100*valid/Math.max(1,active.length));
+ $('score').textContent=pct+'%';$('meter').style.width=pct+'%';
+ $('checks').innerHTML=active.map(k=>{let e=validateField(k);return '<li><button type="button" class="check-item" data-review-key="'+k+'"><span class="'+(e?'todo':'check')+'">'+(e?'○':'✓')+'</span><span>'+esc(fieldLabels[k])+(e?' — '+esc(e):'')+'</span></button></li>';}).join('');
+ updateFieldUI();updateDownloadState();
+ let job=clean($('job').value);if(!job){$('keywordResult').textContent='Paste a job description to see matched and missing keywords.';return;}let jt=tokens(job), rt=new Set(tokens(Object.values(model).join(' '))), matches=jt.filter(x=>rt.has(x)),missing=jt.filter(x=>!rt.has(x));$('keywordResult').innerHTML='<b>'+matches.length+' of '+jt.length+' unique job terms found</b><p>Matched: '+esc(matches.slice(0,30).join(', ')||'None')+'</p><p>Review missing terms (only add if truthful): '+esc(missing.slice(0,30).join(', ')||'None')+'</p><small>Simple word overlap, not an AI screening score.</small>';}
 function refresh(){renderTemplates();renderPreview();review();}
-function setLevel(v){level=v==='experienced'?'experienced':'fresher';$('level').value=level;if(current().group!==level)template=templates.find(t=>t.group===level).id;refresh();}
+function setLevel(v){level=v==='experienced'?'experienced':'fresher';$('level').value=level;if(current().group!==level)template=templates.find(t=>t.group===level).id;renderSection();refresh();}
 function setMode(v){mode=v;$('updateTab').setAttribute('aria-selected',v==='update');$('manualTab').setAttribute('aria-selected',v==='manual');$('importPanel').hidden=v!=='update';}
 function status(msg,error=false){$('importStatus').hidden=false;$('importStatus').textContent=msg;$('importStatus').classList.toggle('error',error);}
 const headingMap={summary:/^(professional summary|profile|career objective|objective|summary|about me|professional profile)[:\s]*$/i,skills:/^(technical skills|skills summary|core skills|core competencies|skills|key skills|technologies|technical expertise)[:\s]*$/i,experience:/^(professional experience|work experience|employment history|work history|experience|career history)[:\s]*$/i,internships:/^(internship[s]?|training|internships and training)[:\s]*$/i,education:/^(education|academic background|academic qualifications|qualifications)[:\s]*$/i,certifications:/^(certifications?|courses|licenses and certifications)[:\s]*$/i,projects:/^(projects?|project experience|personal projects|academic projects|key projects)[:\s]*$/i,awards:/^(awards|achievements|awards & achievements|awards and achievements|achievements & awards|achievements and awards|honors|recognition)[:\s]*$/i,languages:/^(languages|language proficiency)[:\s]*$/i,volunteer:/^(volunteer|volunteering|leadership|volunteer experience)[:\s]*$/i,additional:/^(additional information|interests|activities|publications|references)[:\s]*$/i};
@@ -53,7 +133,7 @@ $('templates').onclick=e=>{let b=e.target.closest('[data-template]');if(b&&templ
 $('prev').onclick=()=>{if(section){section--;renderSection();}};$('next').onclick=()=>{if(section<sections.length-1){section++;renderSection();}else document.querySelector('.review').scrollIntoView({behavior:'smooth'});};
 $('file').onchange=e=>{handleFile(e.target.files[0]);e.target.value='';};$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over');};$('drop').ondragleave=()=>$('drop').classList.remove('over');$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');handleFile(e.dataTransfer.files[0]);};
 $('importText').onclick=()=>{try{importResume($('paste').value);}catch(e){status(e.message,true);}};
-$('job').oninput=review;$('reviewRequest').onclick=()=>{let q=clean($('request').value).toLowerCase();let tips=[];if(!q){tips.push('Describe what you want to change, or use the checklist above.');}else{if(/summary|objective|short|concise/.test(q))tips.push('Review the Personal tab: keep your summary to 2–4 lines and mention actual relevant strengths.');if(/bullet|experience|achieve|result|impact/.test(q))tips.push('In Experience or Projects, begin bullets with action verbs, specify what you did, and add verified results only.');if(/skill|keyword|role|emphas|match/.test(q))tips.push('Paste the target job description and review the keyword comparison. Add only skills you possess.');if(/format|template|design|ats|layout/.test(q))tips.push('Select a single-column template, use standard headings and export as text-based PDF or DOCX.');if(!tips.length)tips.push('This request needs human judgment. Edit the appropriate resume section manually; no text will be invented.');tips.push('The offline rules do not rewrite text using generative AI. Review imported information before export.');}$('suggestions').innerHTML='<ul>'+tips.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';};
-$('pdf').onclick=()=>window.print();$('docx').onclick=()=>download(docxBytes(model,current()),wordType,filename()+'.docx');$('json').onclick=()=>download(JSON.stringify(data(),null,2),'application/json',filename()+'.json');$('blank').onclick=()=>{let d=blank();d.name='Your Name';d.role='Target Role';d.email='name@example.com';d.summary='Write a short summary.';d.skills='List relevant skills';d.education='Degree | Institution | Year';d.projects='Project | Your contribution';if(level==='experienced')d.experience='Role | Employer | Dates\n- Describe your achievements';download(docxBytes(d,current()),wordType,current().id+'-template.docx');};
-$('saveDraft').onclick=()=>{try{localStorage.setItem('resume-creator-draft',JSON.stringify(data()));$('saveDraft').textContent='Saved on this device';}catch(e){alert('Local storage is unavailable. Download an editable draft instead.');}};$('reset').onclick=()=>{if(confirm('Clear this resume and any saved local draft?')){try{localStorage.removeItem('resume-creator-draft');}catch{}model=blank();section=0;sourceText='';$('source').value='';$('sourceWrap').hidden=true;$('paste').value='';$('job').value='';$('request').value='';$('suggestions').innerHTML='';$('importStatus').hidden=true;$('saveDraft').textContent='Save draft locally';template='graduate';setLevel('fresher');renderSection();refresh();}};
+$('checks').onclick=e=>{let b=e.target.closest('[data-review-key]');if(b&&keys.includes(b.dataset.reviewKey))focusField(b.dataset.reviewKey);};$('fixFirst').onclick=()=>{let e=validationErrors()[0];if(e)focusField(e.key);};$('job').oninput=review;$('reviewRequest').onclick=()=>{let q=clean($('request').value).toLowerCase();let tips=[];if(!q){tips.push('Describe what you want to change, or use the checklist above.');}else{if(/summary|objective|short|concise/.test(q))tips.push('Review the Personal tab: keep your summary to 2–4 lines and mention actual relevant strengths.');if(/bullet|experience|achieve|result|impact/.test(q))tips.push('In Experience or Projects, begin bullets with action verbs, specify what you did, and add verified results only.');if(/skill|keyword|role|emphas|match/.test(q))tips.push('Paste the target job description and review the keyword comparison. Add only skills you possess.');if(/format|template|design|ats|layout/.test(q))tips.push('Select a single-column template, use standard headings and export as text-based PDF or DOCX.');if(!tips.length)tips.push('This request needs human judgment. Edit the appropriate resume section manually; no text will be invented.');tips.push('The offline rules do not rewrite text using generative AI. Review imported information before export.');}$('suggestions').innerHTML='<ul>'+tips.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';};
+$('pdf').onclick=()=>{if(guardDownload())window.print();};$('docx').onclick=()=>{if(guardDownload())download(docxBytes(model,current()),wordType,filename()+'.docx');};$('json').onclick=()=>{if(guardDownload())download(JSON.stringify(data(),null,2),'application/json',filename()+'.json');};$('blank').onclick=()=>{if(!guardDownload())return;let d=blank();d.name='Your Name';d.role='Target Role';d.email='name@example.com';d.summary='Write a short summary.';d.skills='List relevant skills';d.education='Degree | Institution | Year';d.projects='Project | Your contribution';if(level==='experienced')d.experience='Role | Employer | Dates\n- Describe your achievements';download(docxBytes(d,current()),wordType,current().id+'-template.docx');};
+$('saveDraft').onclick=()=>{try{localStorage.setItem('resume-creator-draft',JSON.stringify(data()));$('saveDraft').textContent='Saved on this device';}catch(e){alert('Local storage is unavailable. Keep this tab open or complete validation to download an editable draft.');}};$('reset').onclick=()=>{if(confirm('Clear this resume and any saved local draft?')){try{localStorage.removeItem('resume-creator-draft');}catch{}model=blank();section=0;sourceText='';$('source').value='';$('sourceWrap').hidden=true;$('paste').value='';$('job').value='';$('request').value='';$('suggestions').innerHTML='';$('importStatus').hidden=true;$('saveDraft').textContent='Save draft locally';template='graduate';setLevel('fresher');renderSection();refresh();}};
 try{let d=JSON.parse(localStorage.getItem('resume-creator-draft')||'null');if(d?.model)loadDraft(d);}catch{}renderSection();refresh();
